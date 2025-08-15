@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Summary AI</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .upload-area {
+            border: 2px dashed #cbd5e0;
+            transition: all 0.3s ease;
+        }
+        .upload-area:hover {
+            border-color: #4299e1;
+            background-color: #f7fafc;
+        }
+        .upload-area.dragover {
+            border-color: #4299e1;
+            background-color: #ebf8ff;
+        }
+        .loading {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-12">
+            <h1 class="text-4xl font-bold text-gray-800 mb-4">
+                <i class="fas fa-file-pdf text-red-500 mr-3"></i>
+                PDF Summary AI
+            </h1>
+            <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+                Upload your PDF documents and get AI-generated summaries powered by OpenAI. 
+                Supports documents up to 50MB and 100 pages.
+            </p>
+        </div>
+
+        <!-- Upload Section -->
+        <div class="max-w-2xl mx-auto mb-12">
+            <div class="bg-white rounded-lg shadow-lg p-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 text-center">
+                    <i class="fas fa-cloud-upload-alt text-blue-500 mr-2"></i>
+                    Upload PDF Document
+                </h2>
+                
+                <form id="uploadForm" enctype="multipart/form-data" class="space-y-6">
+                    <div class="upload-area rounded-lg p-8 text-center cursor-pointer" 
+                         id="uploadArea" 
+                         onclick="document.getElementById('fileInput').click()">
+                        <i class="fas fa-file-pdf text-4xl text-gray-400 mb-4"></i>
+                        <p class="text-lg text-gray-600 mb-2">Click to select or drag & drop your PDF</p>
+                        <p class="text-sm text-gray-500">Maximum file size: 50MB | Maximum pages: 100</p>
+                        <input type="file" id="fileInput" name="file" accept=".pdf" class="hidden" required>
+                    </div>
+                    
+                    <div id="fileInfo" class="hidden bg-blue-50 border border-blue-200 rounded-lg p-4">
+                        <div class="flex items-center">
+                            <i class="fas fa-file-pdf text-blue-500 mr-3"></i>
+                            <div class="flex-1">
+                                <p class="font-medium text-blue-800" id="fileName"></p>
+                                <p class="text-sm text-blue-600" id="fileSize"></p>
+                            </div>
+                            <button type="button" onclick="removeFile()" class="text-blue-500 hover:text-blue-700">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" 
+                            id="uploadBtn"
+                            class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center">
+                        <i class="fas fa-upload mr-2"></i>
+                        Upload and Generate Summary
+                    </button>
+                </form>
+                
+                <!-- Upload Progress -->
+                <div id="uploadProgress" class="hidden mt-6">
+                    <div class="bg-gray-100 rounded-full h-2 mb-2">
+                        <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%" id="progressBar"></div>
+                    </div>
+                    <p class="text-sm text-gray-600 text-center" id="progressText">Uploading...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Processing Status -->
+        <div id="processingStatus" class="hidden max-w-2xl mx-auto mb-12">
+            <div class="bg-white rounded-lg shadow-lg p-8">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4 text-center">
+                    <i class="fas fa-cog text-yellow-500 mr-2"></i>
+                    Processing Your Document
+                </h3>
+                <div class="text-center">
+                    <div class="loading text-4xl text-blue-500 mb-4">
+                        <i class="fas fa-spinner"></i>
+                    </div>
+                    <p class="text-gray-600 mb-2" id="statusText">Analyzing PDF content...</p>
+                    <p class="text-sm text-gray-500">This may take a few minutes for large documents</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="resultsSection" class="hidden max-w-4xl mx-auto mb-12">
+            <div class="bg-white rounded-lg shadow-lg p-8">
+                <h3 class="text-2xl font-semibold text-gray-800 mb-6 text-center">
+                    <i class="fas fa-chart-line text-green-500 mr-2"></i>
+                    AI-Generated Summary
+                </h3>
+                <div class="bg-gray-50 rounded-lg p-6">
+                    <h4 class="font-semibold text-gray-800 mb-3" id="resultFileName"></h4>
+                    <div class="prose max-w-none">
+                        <p class="text-gray-700 leading-relaxed" id="resultSummary"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Section -->
+        <div class="max-w-6xl mx-auto">
+            <div class="bg-white rounded-lg shadow-lg p-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 text-center">
+                    <i class="fas fa-history text-purple-500 mr-2"></i>
+                    Recent Documents
+                </h2>
+                
+                <div id="historyList" class="space-y-4">
+                    {% if history %}
+                        {% for doc in history %}
+                        <div class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition duration-200">
+                            <div class="flex items-start justify-between">
+                                <div class="flex-1">
+                                    <div class="flex items-center mb-2">
+                                        <i class="fas fa-file-pdf text-red-500 mr-2"></i>
+                                        <h4 class="font-medium text-gray-800">{{ doc.filename }}</h4>
+                                        <span class="ml-3 px-2 py-1 text-xs rounded-full 
+                                                   {% if doc.status == 'Completed' %}bg-green-100 text-green-800
+                                                   {% elif doc.status == 'Processing' %}bg-yellow-100 text-yellow-800
+                                                   {% elif doc.status == 'Failed' %}bg-red-100 text-red-800
+                                                   {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                            {{ doc.status }}
+                                        </span>
+                                    </div>
+                                    <p class="text-sm text-gray-500 mb-2">{{ doc.timestamp }}</p>
+                                    {% if doc.summary and doc.status == 'Completed' %}
+                                        <div class="bg-gray-50 rounded p-3">
+                                            <p class="text-gray-700 text-sm">{{ doc.summary[:200] }}{% if doc.summary|length > 200 %}...{% endif %}</p>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="text-center text-gray-500 py-8">
+                            <i class="fas fa-inbox text-4xl mb-4"></i>
+                            <p>No documents processed yet. Upload your first PDF to get started!</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentDocId = null;
+        let statusCheckInterval = null;
+
+        // File input handling
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                showFileInfo(file);
+            }
+        });
+
+        // Drag and drop functionality
+        const uploadArea = document.getElementById('uploadArea');
+        
+        uploadArea.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', function(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', function(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type === 'application/pdf') {
+                document.getElementById('fileInput').files = files;
+                showFileInfo(files[0]);
+            }
+        });
+
+        function showFileInfo(file) {
+            document.getElementById('fileName').textContent = file.name;
+            document.getElementById('fileSize').textContent = `Size: ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+            document.getElementById('fileInfo').classList.remove('hidden');
+        }
+
+        function removeFile() {
+            document.getElementById('fileInput').value = '';
+            document.getElementById('fileInfo').classList.add('hidden');
+        }
+
+        // Form submission
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Please select a PDF file');
+                return;
+            }
+
+            if (!file.name.toLowerCase().endsWith('.pdf')) {
+                alert('Please select a valid PDF file');
+                return;
+            }
+
+            if (file.size > 50 * 1024 * 1024) {
+                alert('File size must be less than 50MB');
+                return;
+            }
+
+            await uploadFile(file);
+        });
+
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // Show progress
+            document.getElementById('uploadProgress').classList.remove('hidden');
+            document.getElementById('uploadBtn').disabled = true;
+            document.getElementById('uploadBtn').innerHTML = '<i class="fas fa-spinner loading mr-2"></i>Uploading...';
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    currentDocId = result.doc_id;
+                    document.getElementById('uploadProgress').classList.add('hidden');
+                    document.getElementById('processingStatus').classList.remove('hidden');
+                    
+                    // Start checking status
+                    startStatusCheck();
+                } else {
+                    throw new Error(result.detail || 'Upload failed');
+                }
+            } catch (error) {
+                alert('Upload failed: ' + error.message);
+                resetUploadForm();
+            }
+        }
+
+        function startStatusCheck() {
+            statusCheckInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/status/${currentDocId}`);
+                    const result = await response.json();
+
+                    if (response.ok) {
+                        if (result.status === 'Completed') {
+                            showResults(result);
+                            clearInterval(statusCheckInterval);
+                        } else if (result.status.startsWith('Failed')) {
+                            alert('Processing failed: ' + result.status);
+                            clearInterval(statusCheckInterval);
+                            resetUploadForm();
+                        }
+                        // Continue checking if still processing
+                    }
+                } catch (error) {
+                    console.error('Status check failed:', error);
+                }
+            }, 2000); // Check every 2 seconds
+        }
+
+        function showResults(result) {
+            document.getElementById('processingStatus').classList.add('hidden');
+            document.getElementById('resultsSection').classList.remove('hidden');
+            document.getElementById('resultFileName').textContent = result.filename;
+            document.getElementById('resultSummary').textContent = result.summary;
+            
+            // Refresh history
+            setTimeout(() => {
+                location.reload();
+            }, 1000);
+        }
+
+        function resetUploadForm() {
+            document.getElementById('uploadProgress').classList.add('hidden');
+            document.getElementById('processingStatus').classList.add('hidden');
+            document.getElementById('uploadBtn').disabled = false;
+            document.getElementById('uploadBtn').innerHTML = '<i class="fas fa-upload mr-2"></i>Upload and Generate Summary';
+            removeFile();
+        }
+    </script>
+</body>
+</html>
